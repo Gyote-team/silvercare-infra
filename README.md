@@ -1,4 +1,4 @@
-# 인프라 저장소
+# SILVERCARE 인프라 저장소
 
 Docker Compose, Nginx, PostgreSQL, 배포 워크플로와 운영 스크립트를 관리하는 저장소입니다.
 
@@ -8,14 +8,14 @@ Docker Compose, Nginx, PostgreSQL, 배포 워크플로와 운영 스크립트를
 
 ```mermaid
 flowchart LR
-    User[브라우저 / PWA] -->|HTTPS 443| Nginx[Nginx 역방향 프록시]
-    Nginx --> Web[프런트엔드]
-    Nginx --> Backend[Spring 백엔드]
+    User[사용자: 브라우저 / PWA] -->|HTTPS 443| Nginx[Nginx 역방향 프록시]
+    Nginx --> Web[웹 화면]
+    Nginx --> Backend[Spring 서버]
     Backend --> DB[(PostgreSQL + pgvector)]
-    Backend --> AI[FastAPI AI 백엔드]
+    Backend --> AI[FastAPI AI 서버]
     AI --> S3[(비공개 S3 문서 저장소)]
-    Actions[GitHub Actions] -->|이미지 빌드 및 게시| Registry[컨테이너 레지스트리]
-    Registry -->|버전 고정 이미지| EC2[EC2 + Docker Compose]
+    Actions[GitHub Actions 자동화] -->|이미지 빌드 및 게시| Registry[컨테이너 이미지 저장소]
+    Registry -->|버전 고정 이미지| EC2[EC2 서버 + Docker Compose]
     EC2 --> Nginx
 ```
 
