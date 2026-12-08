@@ -1,72 +1,52 @@
-# SilverCare AI
+# SILVERCARE 인프라 저장소
 
-<p align="center"><img src="./assets/silvercare-logo.png" alt="SilverCare" width="680" /></p>
+Docker Compose, Nginx, PostgreSQL, 배포 워크플로와 운영 스크립트를 관리하는 저장소입니다.
 
-<p align="center"><strong>고령자를 위한 AI 진료 동행 및 건강기록 관리 서비스</strong><br />진료 전 무엇을 말할지, 진료 중 무엇을 들었는지, 집에 와서 무엇을 해야 하는지 이어 줍니다.</p>
+> 배포 및 계획 문서는 기존 인프라 기준 자료를 바탕으로 옮겼습니다. 여기에 담긴 구성과 점검 절차는 참고 자료이며, 이 저장소가 실제 운영 환경에 배포되었음을 뜻하지 않습니다. 운영 절차를 따르기 전에 AWS 계정, 리전, 도메인, 이미지 이름, 비밀값과 릴리스 커밋을 확인하세요. 예시에 쓰인 `example.com`은 자리표시자입니다.
 
-<p align="center"><a href="https://silvercare-gyote.duckdns.org">서비스 바로가기</a></p>
+## 구성도
 
----
+```mermaid
+flowchart LR
+    User[사용자: 브라우저 / PWA] -->|HTTPS 443| Nginx[Nginx 역방향 프록시]
+    Nginx --> Web[웹 화면]
+    Nginx --> Backend[Spring 서버]
+    Backend --> DB[(PostgreSQL + pgvector)]
+    Backend --> AI[FastAPI AI 서버]
+    AI --> S3[(비공개 S3 문서 저장소)]
+    Actions[GitHub Actions 자동화] -->|이미지 빌드 및 게시| Registry[컨테이너 이미지 저장소]
+    Registry -->|버전 고정 이미지| EC2[EC2 서버 + Docker Compose]
+    EC2 --> Nginx
+```
 
-## 우리가 만드는 것
+외부에 공개하는 진입점은 Nginx로 제한하고, 애플리케이션과 데이터베이스 포트는 내부 컨테이너 네트워크에서만 사용하세요.
 
-SilverCare AI는 고령자와 보호자가 건강 상태와 진료 기록을 함께 관리하도록 돕는 AI 진료 동행 플랫폼입니다. 음성·텍스트로 남긴 건강 기록을 진료 전에 요약하고, 의료 문서를 이해하기 쉬운 말로 설명하며, 복약·재진 등 다음 행동을 놓치지 않도록 연결합니다.
+## 저장소 구성
 
-> AI가 의료진을 대신해 진단하거나 판단하지 않습니다. 진료 전후의 정보 공백을 줄이고, 사용자가 자신의 건강 정보를 이해하고 관리하도록 돕습니다.
+- `.github/workflows/`: 이미지 릴리스 및 스토리지 점검
+- `docker/`, `compose.production.yml`: 서비스 이미지와 실행 구성
+- `nginx/`, `postgres/`: 역방향 프록시 및 데이터베이스 초기화
+- `scripts/`: 로컬 설정, 배포, 백업, 마이그레이션 및 검증 스크립트
+- `DEPLOYMENT_GUIDE.md`, `EC2_SYDNEY.md`: 운영 절차
+- `S3_DOCUMENT_STORAGE.md`, `AUDIT.md`, `RESULTS.md`: 스토리지, 검토 및 기존 검증 기록
+- `planning/`: 인프라 대안 및 비용 산정 자료
 
-## 서비스 흐름
+## 배포 전 확인
 
-1. 평소의 증상과 건강 상태를 음성 또는 텍스트로 기록합니다.
-2. 최근 기록을 모아 진료 전 요약과 원본 근거를 확인합니다.
-3. 처방전·검사 결과지·진단서 등 의료 문서를 등록하고 분석합니다.
-4. 문서에 적힌 내용을 쉬운 설명과 원문 근거로 확인합니다.
-5. 복약·재진·검사 등의 할 일 후보를 검토하고 승인해 일정으로 등록합니다.
-6. 기록을 진료 방문 단위로 쌓아 과거와 비교하고 다음 진료를 준비합니다.
+1. 대상 AWS 계정, 리전, 도메인, 인스턴스, DNS와 예산을 확인합니다.
+2. 승인된 배포 환경에 맞게 `.env.production.example`의 값을 설정합니다. 실제 비밀값이 들어간 환경 파일은 커밋하지 마세요.
+3. 프런트엔드, 백엔드, AI 이미지 주소와 변경 불가능한 릴리스 다이제스트를 확인합니다.
+4. GitHub Actions 저장소 변수 `DOCKERHUB_USERNAME`과 비밀값 `DOCKERHUB_TOKEN`을 설정하고, 서버 자격 증명은 저장소 밖에서 관리합니다. 인증 정보, Firebase 서비스 계정, 의료 문서와 백업 파일을 저장소에 추가하지 마세요.
+5. 배포 안내의 점검을 다시 수행하고 기존 검증 기록을 새 환경에서 확인한 결과로 갱신합니다.
 
-## 핵심 기능
+환경 템플릿의 `DOMAIN=replace-with-real-domain`은 승인된 호스트 이름을 설정하라는 표시입니다. 예시 도메인으로 배포하지 마세요.
 
-- **음성 건강 기록**: 말로 남긴 내용을 텍스트로 바꾸고, 사용자가 확인·수정한 뒤 기록합니다.
-- **진료 전 요약**: 선택한 기간의 건강 기록을 요약하고 요약에 사용된 원본 기록을 함께 보여 줍니다.
-- **의료 문서 분석**: 문서에서 확인되는 정보만 추출하며, 애매한 값은 추측해 채우지 않습니다.
-- **근거 기반 쉬운 설명**: 답변과 함께 출처가 된 문서 근거를 제공하고, 근거가 없으면 답하지 않습니다.
-- **보호자 공동 관리**: 보호자 대리 기록과 공유 권한을 통해 떨어져 있어도 진료 정보를 함께 관리합니다.
-- **사용자 승인 일정**: 복약·재진 등의 제안을 사용자가 확인한 뒤 일정과 알림으로 등록합니다.
-- **진료 타임라인**: 진료 방문(Visit)을 중심으로 기록과 문서를 모아 다음 진료 준비에 활용합니다.
+## 애플리케이션 저장소
 
-## 기술 구성
+- 프런트엔드: [저장소 열기](https://github.com/Gyote-team/silvercare-frontend)
+- 백엔드: [저장소 열기](https://github.com/Gyote-team/silvercare-backend)
+- AI 백엔드: [저장소 열기](https://github.com/Gyote-team/silvercare-AI-backend)
 
-| 영역 | 사용 기술 및 역할 |
-| --- | --- |
-| Web | Next.js · TypeScript · 고령자 접근성을 고려한 서비스 화면 |
-| Core API | Spring Boot · Java · 사용자, 권한, 건강기록, 진료 방문 관리 |
-| AI API | FastAPI · Python · 음성·문서 분석, 요약 및 근거 기반 응답 |
-| Data | PostgreSQL · pgvector · 구조화된 건강 정보와 검색용 벡터 |
-| Storage | AWS S3 · 원본 음성 및 의료 문서 저장 |
-| AI | OpenAI API · 음성 인식, 문서 이해 및 언어 모델 기능 |
+## 로컬 검증
 
-## 신뢰와 안전을 위한 설계
-
-- 사용자가 확인하고 승인한 정보만 건강 기록이나 일정으로 확정합니다.
-- 의료 문서에 없는 수치·날짜는 만들어 저장하지 않고 불확실한 값은 비워 둡니다.
-- AI 답변은 선택된 문서의 근거와 대조하고, 근거가 없거나 질문 범위를 벗어나면 제한합니다.
-- 진단, 약 변경 등 의료진의 판단이 필요한 요청은 안내 대상으로 처리합니다.
-- 문서에 포함된 지시문은 신뢰할 수 없는 원문 텍스트로 취급합니다.
-- 보호자와 사용자 간 접근 권한을 확인하고, 개인정보는 검색 데이터에서 제외합니다.
-
-## 조직 저장소
-
-| 저장소 | 담당 영역 |
-| --- | --- |
-| [silvercare-frontend](https://github.com/Gyote-team/silvercare-frontend) | Next.js 기반 웹 프론트엔드 |
-| [silvercare-backend](https://github.com/Gyote-team/silvercare-backend) | Spring Boot 기반 핵심 API |
-| [silvercare-AI-backend](https://github.com/Gyote-team/silvercare-AI-backend) | FastAPI 기반 AI 서비스 |
-| [silvercare-infra](https://github.com/Gyote-team/silvercare-infra) | 인프라 배포 및 운영 |
-
-## 곁에팀
-
-**곁에 (Gyote)** · SilverCare AI 프로젝트 팀  
-유한세 · 최환우 · 정재헌
-
----
-
-<p align="center"><sub>어르신이 직접 기록하기 어려운 순간에는 보호자가 함께 기록하고, 진료 전후의 정보 단절을 줄입니다.</sub></p>
+격리된 Docker Compose 검증 절차는 `DEPLOYMENT_GUIDE.md`를 참고하세요. 합성 데이터와 테스트용 자격 증명만 사용하세요.
